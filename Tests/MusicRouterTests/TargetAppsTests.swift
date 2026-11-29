@@ -3,9 +3,9 @@ import XCTest
 
 final class TargetAppsTests: XCTestCase {
     override func tearDown() {
-        UserDefaults.standard.removeObject(forKey: "targetApp")
-        UserDefaults.standard.removeObject(forKey: "cycleShortcut")
-        UserDefaults.standard.removeObject(forKey: "showTargetToast")
+        Store.write("targetApp", nil)
+        Store.write("cycleShortcut", nil)
+        Store.write("showTargetToast", nil)
         super.tearDown()
     }
 

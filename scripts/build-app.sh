@@ -17,7 +17,7 @@ mkdir -p "$BUNDLE/Contents/MacOS"
 mkdir -p "$BUNDLE/Contents/Resources" "$BUNDLE/Contents/Frameworks"
 
 cp ".build/release/${APP_NAME}" "$BUNDLE/Contents/MacOS/${APP_NAME}"
-cp "Resources/AppIcon.icns" "$BUNDLE/Contents/Resources/AppIcon.icns"
+cp Resources/AppIcon.icns Resources/drumandbytes.png "$BUNDLE/Contents/Resources/"
 
 echo "Building MediaRemoteAdapter.framework..."
 scripts/build-adapter.sh "$BUNDLE/Contents/Frameworks"

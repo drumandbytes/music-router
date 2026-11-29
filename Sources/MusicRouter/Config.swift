@@ -1,107 +1,82 @@
 import AppKit
 
-/// Config in standard `defaults`, editable from the menu bar or terminal:
-///
-///   defaults write dev.drumandbytes.musicrouter replacement /Applications/Spotify.app
-///   defaults write dev.drumandbytes.musicrouter replacement https://music.youtube.com/
-///   defaults delete dev.drumandbytes.musicrouter replacement   # block only, no redirect
+/// The settings as the rest of the app reads and writes them. Precedence: command-line flag, stored value,
+/// default. A write goes to the stored value only, so a flag's value is never written back.
 enum Config {
     static let domain = "dev.drumandbytes.musicrouter"
 
-    // .standard, not suiteName: domain is our own bundle ID
+    /// Flags of this run (`--disabled`, `--replacement …`); set once in `main.swift`.
+    static var overrides: [Settings.Key: String] = [:]
+    static var locked: Set<Settings.Key> { Set(overrides.keys) }
+
+    static var settings: Settings { Settings(read: Store.read, overrides: overrides) }
+
+    /// Changes one key of the stored settings (not the flag-adjusted ones) and writes just that key.
+    static func update(_ key: Settings.Key, _ change: (inout Settings) -> Void) {
+        var stored = Settings(read: Store.read)
+        change(&stored)
+        Store.write(stored, key)
+    }
 
     /// App path or URL to open instead of Music.app. `nil` = block only (noTunes default).
     static var replacement: String? {
-        get { UserDefaults.standard.string(forKey: "replacement") }
-        set {
-            if let newValue {
-                UserDefaults.standard.set(newValue, forKey: "replacement")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "replacement")
-            }
-        }
+        get { settings.replacement }
+        set { update(.replacement) { $0.replacement = newValue } }
     }
 
     /// Set once the permission prompt has shown; later launches poll silently.
     static var hasRequestedPermissions: Bool {
-        get { UserDefaults.standard.bool(forKey: "hasRequestedPermissions") }
-        set { UserDefaults.standard.set(newValue, forKey: "hasRequestedPermissions") }
+        get { Store.read("hasRequestedPermissions") as? Bool ?? false }
+        set { Store.write("hasRequestedPermissions", newValue) }
     }
 
-    /// Menu bar icon hidden. Relaunching un-hides it.
+    /// Menu bar icon hidden. Opening the app again shows the settings window, where it comes back.
     static var menuBarIconHidden: Bool {
-        get { UserDefaults.standard.bool(forKey: "menuBarIconHidden") }
-        set { UserDefaults.standard.set(newValue, forKey: "menuBarIconHidden") }
+        get { settings.menuBarIconHidden }
+        set { update(.menuBarIconHidden) { $0.menuBarIconHidden = newValue } }
     }
 
     static var debugLogging: Bool {
-        get { UserDefaults.standard.bool(forKey: "debugLogging") }
-        set { UserDefaults.standard.set(newValue, forKey: "debugLogging") }
+        get { settings.debugLogging }
+        set { update(.debugLogging) { $0.debugLogging = newValue } }
     }
 
-    /// Defaults to true, hence `object(forKey:)`. Persisted, or switching off
-    /// silently undid itself at the next login.
+    /// Persisted, or switching off silently undid itself at the next login.
     static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: "enabled") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "enabled") }
+        get { settings.enabled }
+        set { update(.enabled) { $0.enabled = newValue } }
     }
 
-    /// Defaults to true.
     static var resumeLastPlayer: Bool {
-        get { UserDefaults.standard.object(forKey: "resumeLastPlayer") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "resumeLastPlayer") }
+        get { settings.resumeLastPlayer }
+        set { update(.resumeLastPlayer) { $0.resumeLastPlayer = newValue } }
     }
 
     /// Bundle ID of the player that always gets the media keys. `nil` =
     /// automatic (Now Playing decides).
     static var targetApp: String? {
-        get { UserDefaults.standard.string(forKey: "targetApp") }
-        set {
-            if let newValue {
-                UserDefaults.standard.set(newValue, forKey: "targetApp")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "targetApp")
-            }
-        }
+        get { settings.targetApp }
+        set { update(.targetApp) { $0.targetApp = newValue } }
     }
 
     /// Invalid or partial stored values fall back to ⌃⌥⌘M.
     static var cycleShortcutBinding: Shortcut {
-        get {
-            let d = UserDefaults.standard
-            guard let code = d.object(forKey: "cycleShortcutKeyCode") as? Int,
-                  let mods = d.object(forKey: "cycleShortcutModifiers") as? Int,
-                  let key = d.string(forKey: "cycleShortcutKey"),
-                  code >= 0, mods >= 0
-            else { return .defaultCycle }
-            let stored = Shortcut(keyCode: UInt32(code), modifiers: UInt32(mods), key: key)
-            return stored.isValid ? stored : .defaultCycle
-        }
-        set {
-            let d = UserDefaults.standard
-            if newValue == .defaultCycle || !newValue.isValid {
-                ["cycleShortcutKeyCode", "cycleShortcutModifiers", "cycleShortcutKey"].forEach(d.removeObject(forKey:))
-            } else {
-                d.set(Int(newValue.keyCode), forKey: "cycleShortcutKeyCode")
-                d.set(Int(newValue.modifiers), forKey: "cycleShortcutModifiers")
-                d.set(newValue.key, forKey: "cycleShortcutKey")
-            }
-        }
+        get { settings.shortcut }
+        set { update(.shortcut) { $0.shortcut = newValue } }
     }
 
-    /// Defaults to true.
     static var showTargetToast: Bool {
-        get { UserDefaults.standard.object(forKey: "showTargetToast") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "showTargetToast") }
+        get { settings.showTargetToast }
+        set { update(.showTargetToast) { $0.showTargetToast = newValue } }
     }
 
     /// Off by default.
     static var cycleShortcut: Bool {
-        get { UserDefaults.standard.bool(forKey: "cycleShortcut") }
-        set { UserDefaults.standard.set(newValue, forKey: "cycleShortcut") }
+        get { settings.cycleShortcut }
+        set { update(.cycleShortcut) { $0.cycleShortcut = newValue } }
     }
 
-    /// Shortcuts for the "Replacement App" menu. Native apps only if installed.
+    /// Shortcuts for the "Replacement App" picker. Native apps only if installed.
     static let predefinedApps: [(name: String, target: String)] = [
         (name: "Spotify", target: "/Applications/Spotify.app"),
         (name: "TIDAL", target: "/Applications/TIDAL.app"),
@@ -116,7 +91,7 @@ enum Config {
     }
 
     /// Configured native app since uninstalled/moved. Both launch paths fail
-    /// silently then, so the menu flags it.
+    /// silently then, so the window flags it.
     static var replacementIsMissing: Bool {
         guard let replacement, !isWebURL(replacement) else { return false }
         return !FileManager.default.fileExists(atPath: replacement)
