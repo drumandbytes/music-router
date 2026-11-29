@@ -6,7 +6,7 @@ final class ShortcutTests: XCTestCase {
     private let keys = ["cycleShortcutKeyCode", "cycleShortcutModifiers", "cycleShortcutKey"]
 
     override func tearDown() {
-        keys.forEach(UserDefaults.standard.removeObject(forKey:))
+        keys.forEach { Store.write($0, nil) }
         super.tearDown()
     }
 
@@ -57,18 +57,18 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Config.cycleShortcutBinding, custom)
         Config.cycleShortcutBinding = .defaultCycle
         XCTAssertEqual(Config.cycleShortcutBinding, .defaultCycle)
-        XCTAssertNil(UserDefaults.standard.object(forKey: "cycleShortcutKeyCode"), "default is stored as absence")
+        XCTAssertNil(Store.read("cycleShortcutKeyCode"), "default is stored as absence")
     }
 
     func testInvalidStoredShortcutFallsBackToDefault() {
-        UserDefaults.standard.set(Int(kVK_ANSI_K), forKey: "cycleShortcutKeyCode")
-        UserDefaults.standard.set(0, forKey: "cycleShortcutModifiers") // no modifier
-        UserDefaults.standard.set("K", forKey: "cycleShortcutKey")
+        Store.write("cycleShortcutKeyCode", Int(kVK_ANSI_K))
+        Store.write("cycleShortcutModifiers", 0) // no modifier
+        Store.write("cycleShortcutKey", "K")
         XCTAssertEqual(Config.cycleShortcutBinding, .defaultCycle)
     }
 
     func testPartialStoredShortcutFallsBackToDefault() {
-        UserDefaults.standard.set(Int(kVK_ANSI_K), forKey: "cycleShortcutKeyCode")
+        Store.write("cycleShortcutKeyCode", Int(kVK_ANSI_K))
         XCTAssertEqual(Config.cycleShortcutBinding, .defaultCycle)
     }
 }

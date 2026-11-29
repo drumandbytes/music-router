@@ -1,141 +1,39 @@
 import AppKit
-import ApplicationServices
-import CoreGraphics
-import UniformTypeIdentifiers
 
+/// The menu bar item. Only what is needed at a glance: the on/off switch, Settings…, a warning while a permission
+/// is missing, Quit. Everything else is in the settings window, which also opens when the app is opened again
+/// (with the icon hidden that is the way back).
 final class StatusBarController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private var isEnabled = Config.isEnabled
-    private var replacementItem: NSMenuItem?
-    private var inputMonitoringItem: NSMenuItem?
-    private var accessibilityItem: NSMenuItem?
-    private var toggleItem: NSMenuItem?
-    private lazy var settings = SettingsWindowController(actions: SettingsActions(
-        setEnabled: { [weak self] in self?.setEnabled($0) },
-        setIconHidden: { [weak self] in self?.setIconHidden($0) },
-        chooseApp: { [weak self] in self?.chooseReplacementApp() },
-        chooseURL: { [weak self] in self?.chooseCustomURL() },
-        resetPermissions: { [weak self] in self?.resetPermissions() },
-        nowPlayingHealth: { [weak self] in self?.nowPlayingHealth() ?? .starting },
-        cycleShortcutChanged: { [weak self] in self?.onCycleShortcutChanged?() ?? true },
-        shortcutRecording: { [weak self] in self?.onShortcutRecording?($0) }
-    ))
-    var onToggle: ((Bool) -> Void)?
-    var onCycleShortcutChanged: (() -> Bool)?
-    var onShortcutRecording: ((Bool) -> Void)?
-    private var targetItem: NSMenuItem?
+    private let enabledItem = NSMenuItem(title: "Enabled", action: #selector(toggleEnabled), keyEquivalent: "")
+    private let permissionItem = NSMenuItem(title: "Permission needed…", action: #selector(openPermission), keyEquivalent: "")
     private var flashWork: DispatchWorkItem?
-    var nowPlayingHealth: () -> NowPlayingObserver.Health = { .starting }
+    private let onSettings: () -> Void
+    private let onPermission: () -> Void
+    private let onToggle: (Bool) -> Void
+    private let onWillOpen: () -> Void
 
-    override init() {
+    init(onSettings: @escaping () -> Void, onPermission: @escaping () -> Void,
+         onToggle: @escaping (Bool) -> Void, onWillOpen: @escaping () -> Void) {
+        self.onSettings = onSettings
+        self.onPermission = onPermission
+        self.onToggle = onToggle
+        self.onWillOpen = onWillOpen
         super.init()
-        statusItem.button?.image = NSImage(
-            systemSymbolName: "music.quarternote.3",
-            accessibilityDescription: "Music Router"
-        )
-        statusItem.menu = buildMenu()
-        updateIcon()
-        statusItem.isVisible = !Config.menuBarIconHidden
-        // no icon means no other way in
-        if Config.menuBarIconHidden { showSettings() }
-    }
-
-    func showSettings() {
-        settings.show()
-    }
-
-    // appearsDisabled dims it natively, no "off" asset
-    private func updateIcon() {
-        statusItem.button?.appearsDisabled = !isEnabled
-    }
-
-    /// A hidden icon has no menu; the settings window (reopen the app) is the way back.
-    private func setIconHidden(_ hidden: Bool) {
-        Config.menuBarIconHidden = hidden
-        statusItem.isVisible = !hidden
-    }
-
-    private func buildMenu() -> NSMenu {
         let menu = NSMenu()
-
-        let toggleItem = NSMenuItem(
-            title: "Enabled",
-            action: #selector(toggleEnabled),
-            keyEquivalent: ""
-        )
-        toggleItem.target = self
-        toggleItem.state = isEnabled ? .on : .off
-        menu.addItem(toggleItem)
-        self.toggleItem = toggleItem
-
-        menu.addItem(.separator())
-
-        // Submenu is filled in menuWillOpen, so it's always current.
-        let replacementItem = NSMenuItem(title: "Replacement App", action: nil, keyEquivalent: "")
-        replacementItem.submenu = NSMenu()
-        menu.addItem(replacementItem)
-        self.replacementItem = replacementItem
-
-        // Submenu is filled in menuWillOpen (running players change).
-        let targetItem = NSMenuItem(title: "Media Key Target", action: nil, keyEquivalent: "")
-        targetItem.submenu = NSMenu()
-        menu.addItem(targetItem)
-        self.targetItem = targetItem
-
-        menu.addItem(.separator())
-
-        let settingsItem = NSMenuItem(
-            title: "Settings…",
-            action: #selector(openSettings),
-            keyEquivalent: ","
-        )
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-
-        // Surfaces the easy-to-half-grant dual permission instead of silently
-        // dead keys; each row shows its grant and opens its System Settings pane.
-        menu.addItem(.separator())
-
-        let inputMonitoringItem = NSMenuItem(title: "Input Monitoring", action: #selector(openInputMonitoringPane), keyEquivalent: "")
-        inputMonitoringItem.target = self
-        menu.addItem(inputMonitoringItem)
-        self.inputMonitoringItem = inputMonitoringItem
-
-        // macOS 27 renamed Accessibility to "Device Control and Data Access"
-        let accessibilityItem = NSMenuItem(title: "Accessibility / Device Control", action: #selector(openAccessibilityPane), keyEquivalent: "")
-        accessibilityItem.target = self
-        menu.addItem(accessibilityItem)
-        self.accessibilityItem = accessibilityItem
-
-        menu.addItem(.separator())
-
-        let aboutItem = NSMenuItem(
-            title: "About Music Router",
-            action: #selector(showAbout),
-            keyEquivalent: ""
-        )
-        aboutItem.target = self
-        menu.addItem(aboutItem)
-
-        let helpItem = NSMenuItem(
-            title: "Help",
-            action: #selector(showHelp),
-            keyEquivalent: ""
-        )
-        helpItem.target = self
-        menu.addItem(helpItem)
-
-        menu.addItem(.separator())
-
-        menu.addItem(NSMenuItem(
-            title: "Quit Music Router",
-            action: #selector(NSApplication.terminate(_:)),
-            keyEquivalent: "q"
-        ))
-
         menu.delegate = self
-        applyIcons(to: menu)
-        return menu
+        menu.autoenablesItems = false
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        let quit = NSMenuItem(title: "Quit Music Router", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        for item in [enabledItem, settings, permissionItem] { item.target = self }
+        enabledItem.setIcon(Self.symbol("power"))
+        settings.setIcon(Self.symbol("gearshape"))
+        permissionItem.setIcon(Self.symbol("exclamationmark.triangle.fill"))
+        quit.setIcon(Self.symbol("xmark.circle"))
+        [enabledItem, .separator(), settings, permissionItem, .separator(), quit].forEach(menu.addItem)
+        statusItem.menu = menu
+        statusItem.button?.image = NSImage(systemSymbolName: "music.quarternote.3", accessibilityDescription: "Music Router")
+        statusItem.button?.image?.isTemplate = true
     }
 
     private static func symbol(_ name: String) -> NSImage? {
@@ -143,83 +41,19 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
     }
 
-    private func applyIcons(to menu: NSMenu) {
-        let icons: [String: String] = [
-            "Enabled": "power",
-            "Media Key Target": "scope",
-            "Replacement App": "arrow.triangle.turn.up.right.circle",
-            "Settings…": "gearshape",
-            "About Music Router": "info.circle",
-            "Help": "questionmark.circle",
-            "Quit Music Router": "xmark.circle",
-        ]
-        for item in menu.items {
-            if let name = icons[item.title] { item.setIcon(Self.symbol(name)) }
-        }
+    /// Updates the item and the menu from the current settings and permissions. A hidden icon has no menu: the
+    /// settings window (open the app again) is the way back.
+    func refresh() {
+        let settings = Config.settings
+        statusItem.isVisible = !settings.menuBarIconHidden
+        enabledItem.state = settings.enabled ? .on : .off
+        enabledItem.isEnabled = !Config.locked.contains(.enabled) // a flag owns it for this run
+        // appearsDisabled dims it natively, no "off" asset
+        statusItem.button?.appearsDisabled = !settings.enabled
+        permissionItem.isHidden = Permissions.hasAll
     }
 
-    /// Refresh on open so grants and installs made while running show up.
-    func menuWillOpen(_ menu: NSMenu) {
-        toggleItem?.state = isEnabled ? .on : .off
-        replacementItem?.submenu = buildReplacementMenu()
-        targetItem?.submenu = buildTargetMenu()
-
-        inputMonitoringItem?.setIcon(Self.statusSymbol(granted: CGPreflightListenEventAccess()))
-        accessibilityItem?.setIcon(Self.statusSymbol(granted: AXIsProcessTrusted()))
-    }
-
-    private static func statusSymbol(granted: Bool) -> NSImage? {
-        let name = granted ? "checkmark.circle.fill" : "xmark.circle.fill"
-        let color: NSColor = granted ? .systemGreen : .systemRed
-        return NSImage(systemSymbolName: name, accessibilityDescription: granted ? "Granted" : "Not granted")?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular).applying(.init(paletteColors: [.white, color])))
-    }
-
-    @objc private func openInputMonitoringPane() {
-        openPrivacyPane("Privacy_ListenEvent")
-    }
-
-    @objc private func openAccessibilityPane() {
-        openPrivacyPane("Privacy_Accessibility")
-    }
-
-    private func openPrivacyPane(_ anchor: String) {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)") {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
-    private func buildTargetMenu() -> NSMenu {
-        let submenu = NSMenu()
-        let current = Config.targetApp
-
-        let auto = NSMenuItem(title: "Automatic (Now Playing)", action: #selector(selectTarget(_:)), keyEquivalent: "")
-        auto.target = self
-        auto.setIcon(Self.symbol("sparkles"))
-        auto.state = current == nil ? .on : .off
-        submenu.addItem(auto)
-        submenu.addItem(.separator())
-
-        var ids = TargetApps.installed().map(\.bundleID)
-        if let current, !ids.contains(current) { ids.append(current) }
-        for id in ids {
-            var title = TargetApps.name(for: id)
-            if !TargetApps.isScriptable(id) { title += " (launch only)" }
-            else if !TargetApps.isRunning(id) { title += " (not running)" }
-            let item = NSMenuItem(title: title, action: #selector(selectTarget(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = id
-            item.setIcon(TargetApps.icon(bundleID: id))
-            item.state = current == id ? .on : .off
-            submenu.addItem(item)
-        }
-
-        return submenu
-    }
-
-    @objc private func selectTarget(_ sender: NSMenuItem) {
-        Config.targetApp = sender.representedObject as? String
-    }
+    func menuWillOpen(_ menu: NSMenu) { onWillOpen() }
 
     /// Brief status-bar label so a shortcut change is visible without opening the menu.
     func flash(_ text: String) {
@@ -230,169 +64,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
     }
 
-    private func buildReplacementMenu() -> NSMenu {
-        let submenu = NSMenu()
-        let current = Config.replacement
-
-        let blockOnlyItem = NSMenuItem(
-            title: "Block Only (no redirect)",
-            action: #selector(setBlockOnly),
-            keyEquivalent: ""
-        )
-        blockOnlyItem.target = self
-        blockOnlyItem.setIcon(Self.symbol("nosign"))
-        blockOnlyItem.state = current == nil ? .on : .off
-        submenu.addItem(blockOnlyItem)
-
-        submenu.addItem(.separator())
-
-        let available = Config.availablePredefinedApps
-        for app in available {
-            let title = Config.isWebURL(app.target) ? "\(app.name) (Web)" : app.name
-            let item = NSMenuItem(
-                title: title,
-                action: #selector(selectPredefinedApp(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = app.target
-            item.setIcon(Config.isWebURL(app.target) ? Self.symbol("globe") : TargetApps.icon(path: app.target))
-            item.state = current == app.target ? .on : .off
-            submenu.addItem(item)
-        }
-
-        // check against the filtered list, or an uninstalled selection shows nothing checked
-        if let current, !available.contains(where: { $0.target == current }) {
-            let label = Config.isWebURL(current) ? current : (current as NSString).lastPathComponent
-            let suffix = Config.replacementIsMissing ? " (not found)" : ""
-            let currentItem = NSMenuItem(title: "Current: \(label)\(suffix)", action: nil, keyEquivalent: "")
-            currentItem.state = .on
-            currentItem.isEnabled = false
-            submenu.addItem(currentItem)
-        }
-
-        submenu.addItem(.separator())
-
-        let chooseItem = NSMenuItem(
-            title: "Choose App…",
-            action: #selector(chooseReplacementApp),
-            keyEquivalent: ""
-        )
-        chooseItem.target = self
-        chooseItem.setIcon(Self.symbol("folder"))
-        submenu.addItem(chooseItem)
-
-        let customURLItem = NSMenuItem(
-            title: "Custom URL…",
-            action: #selector(chooseCustomURL),
-            keyEquivalent: ""
-        )
-        customURLItem.target = self
-        customURLItem.setIcon(Self.symbol("link"))
-        submenu.addItem(customURLItem)
-
-        return submenu
-    }
-
-    @objc private func openSettings() {
-        showSettings()
-    }
-
-    @objc private func toggleEnabled(_ sender: NSMenuItem) {
-        setEnabled(!isEnabled)
-    }
-
-    private func setEnabled(_ enabled: Bool) {
-        guard enabled != isEnabled else { return }
-        isEnabled = enabled
-        Config.isEnabled = enabled
-        toggleItem?.state = enabled ? .on : .off
-        updateIcon()
-        onToggle?(enabled)
-    }
-
-    @objc private func setBlockOnly() {
-        Config.replacement = nil
-    }
-
-    @objc private func selectPredefinedApp(_ sender: NSMenuItem) {
-        guard let target = sender.representedObject as? String else { return }
-        Config.replacement = target
-    }
-
-    @objc private func chooseReplacementApp() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Config.replacement = url.path
-    }
-
-    @objc private func chooseCustomURL() {
-        let current = Config.replacement.flatMap { Config.isWebURL($0) ? $0 : nil } ?? ""
-        Dialog.present(DialogSpec(
-            symbol: "link",
-            color: .blue,
-            title: "Custom Replacement URL",
-            message: "Opened instead of Music.app, e.g. a web player not in the list.",
-            primary: "Set",
-            field: .init(placeholder: "https://example.com/player", initial: current, validate: Config.urlError)
-        ), relativeTo: visibleSettingsWindow) { [weak self] result in
-            guard result.accepted else { return }
-            Config.replacement = result.text
-            self?.settings.model.refresh()
-        }
-    }
-
-    /// The Settings window when it's on screen, so dialogs can sheet onto it.
-    private var visibleSettingsWindow: NSWindow? {
-        guard let window = settings.window, window.isVisible else { return nil }
-        return window
-    }
-
-    /// Clears both TCC grants (they go stale when the signing identity changes)
-    /// and `hasRequestedPermissions`, then relaunches so the OS re-evaluates.
-    @objc private func resetPermissions() {
-        Dialog.present(DialogSpec(
-            symbol: "lock.rotation",
-            color: .red,
-            title: "Reset Permissions?",
-            message: "Clears the Input Monitoring and Accessibility / Device Control grants for Music Router and relaunches it so you can grant them again.",
-            primary: "Reset",
-            destructive: true
-        ), relativeTo: visibleSettingsWindow) { result in
-            guard result.accepted else { return }
-            Self.clearGrantsAndRelaunch()
-        }
-    }
-
-    private static func clearGrantsAndRelaunch() {
-        for service in ["ListenEvent", "Accessibility"] {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-            process.arguments = ["reset", service, Config.domain]
-            try? process.run()
-            process.waitUntilExit()
-        }
-        Config.hasRequestedPermissions = false
-
-        // -n: a new process; otherwise open reactivates us and we just quit
-        let relaunch = Process()
-        relaunch.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        relaunch.arguments = ["-n", Bundle.main.bundleURL.path]
-        try? relaunch.run()
-        NSApp.terminate(nil)
-    }
-
-    @objc private func showAbout() {
-        AboutWindowController.shared.show()
-    }
-
-    @objc private func showHelp() {
-        NSWorkspace.shared.open(Links.help)
-    }
+    @objc private func openSettings() { onSettings() }
+    @objc private func openPermission() { onPermission() }
+    @objc private func toggleEnabled() { onToggle(!Config.settings.enabled) }
 }

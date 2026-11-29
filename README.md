@@ -9,7 +9,7 @@ actually get them.
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/menu-dark.png">
-  <img src="docs/img/menu-light.png" alt="Music Router menu: Enabled, Replacement App, Media Key Target, Settings, permission status, About, Help, Quit" width="330">
+  <img src="docs/img/menu-light.png" alt="Music Router menu: Enabled, Settings, Quit" width="260">
 </picture>
 </p>
 
@@ -32,13 +32,13 @@ macOS, with the media keys behaving too. I use Music Router myself every day.
   (Spotify, TIDAL, VLC, a web player, any app), actually playing, not just
   opened.
 - Pin a media-key target among several players (Spotify, VLC) from the
-  menu or with a remappable global shortcut (⌃⌥⌘M by default).
+  Settings window or with a remappable global shortcut (⌃⌥⌘M by default).
 - Keeps working when Now Playing detection breaks: it falls back to a
   CoreAudio check, restarts the adapter and shows the state in Settings.
 - No extra install for Now Playing: the MediaRemote adapter is bundled,
   and a small `musicrouter-media` command-line tool exposes it to scripts.
-- Menu bar icon (hideable), Settings window, launch at login, permission
-  reset and opt-in debug logging.
+- Menu bar icon (hideable), a tabbed Settings window, launch at login,
+  permission reset, opt-in debug logging and a command line for every setting.
 
 ## Install
 
@@ -58,22 +58,46 @@ Security → Open Anyway.
 
 First launch asks for **Input Monitoring** and **Accessibility** (called
 **Device Control and Data Access** on macOS 27). Both are needed to intercept
-the media keys. The prompt only shows once; the menu and Settings show each
+the media keys. The prompt only shows once; Settings shows each
 grant and its status afterwards.
 
 ## Use
 
-Click the note icon: **Enabled**, **Replacement App** (a shortlist, any local
-app, a web player, or block only), **Media Key Target**, **Settings…** (⌘,),
-the two permission rows, **About** and **Help**. Everything else (resume last
-player, the shortcut, launch at login, logging) is in Settings.
+The menu keeps to what you need at a glance: **Enabled**, **Settings…** (⌘,),
+a warning while a permission is missing, and **Quit**. Everything else is in the
+Settings window, which has five tabs and never scrolls:
+
+- **General**: Enabled, launch at login, show the menu bar icon, debug logging,
+  Now Playing detection status.
+- **Routing**: the replacement app (a shortlist, any local app, a web player, or
+  block only) and Resume last player.
+- **Media Keys**: the target player, the cycle shortcut and its on-screen message.
+- **Permissions**: each grant, shortcuts to its pane, and **Reset Permissions and
+  Relaunch…**.
+- **About**: version, links and the other Drumandbytes projects.
 
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/settings-dark.png">
-  <img src="docs/img/settings-light.png" alt="Music Router Settings: routing, media key target, general, permissions and Now Playing detection" width="400">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/settings-general-dark.png">
+  <img src="docs/img/settings-general-light.png" alt="Music Router Settings, General tab" width="400">
 </picture>
 </p>
+
+Opening Music Router again (Finder, Spotlight, `open`) shows the window of the
+running copy, so hiding the menu bar icon is safe. The first launch opens it too.
+
+Every setting also has a command line, handy for dotfiles:
+
+```bash
+MusicRouter=/Applications/MusicRouter.app/Contents/MacOS/MusicRouter
+$MusicRouter settings                                  # show everything
+$MusicRouter set replacement /Applications/Spotify.app
+$MusicRouter set shortcut ctrl+opt+k
+$MusicRouter login on                                  # launch at login
+$MusicRouter reset                                     # back to the defaults
+```
+
+A running app follows at once. See [Configuration](docs/configuration.md#command-line).
 
 With the optional shortcut on, ⌃⌥⌘M cycles which player gets the media keys and
 shows a short message:
@@ -94,8 +118,8 @@ shows a short message:
 
 - [Help](docs/help.md): keys do nothing, wrong app gets the key, detection
   status, the shortcut, reporting a bug, removal.
-- [Configuration](docs/configuration.md): the menu and Settings in full, every
-  `defaults` key, the `musicrouter-media` command line.
+- [Configuration](docs/configuration.md): the menu and Settings tab by tab, every
+  `defaults` key, the `MusicRouter` and `musicrouter-media` command lines.
 - [How it works](docs/how-it-works.md): the two blocking mechanisms, how keys
   are routed, the Now Playing adapter, the fallback, and the known limits.
 - [Development](docs/development.md): building, testing, signing, third-party

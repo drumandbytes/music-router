@@ -29,7 +29,8 @@ change that touches AppKit.
 swift test
 ```
 
-Covers the pure and process-level pieces: `MediaKeyTap.decode`'s media-key
+Covers the pure and process-level pieces: `Settings` (validation, text round trip,
+flag precedence), `Options` (the command line), `MediaKeyTap.decode`'s media-key
 bit-unpacking, `Config`'s persistence and defaults, `MusicLauncherGuard`'s
 bundle-ID matching, `DebugLog`'s gating and rotation, and `NowPlayingObserver`
 against a fake adapter process (healthy, silent, exiting, missing, stalled,
@@ -40,6 +41,18 @@ code keeps the total low by design. Not attempting to test the `CGEventTap`/TCC
 machinery or the real MediaRemote adapter itself: that needs a real signed app, a
 real permission grant and a real key press or playing app, none of which are
 practical in CI.
+
+Tests (and `swift test` runs of the app code) use their own preferences domain,
+`dev.drumandbytes.musicrouter.tests`. Set `MUSICROUTER_DOMAIN` to run a development
+copy next to the installed one without touching its settings. Give the copy its own
+bundle ID too, or it hands over to the installed app as a second instance:
+
+```bash
+cp -R build/MusicRouter.app /tmp/MusicRouterDev.app
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier dev.drumandbytes.musicrouter.dev" /tmp/MusicRouterDev.app/Contents/Info.plist
+codesign --force --deep --sign - --entitlements Resources/MusicRouter.entitlements /tmp/MusicRouterDev.app
+MUSICROUTER_DOMAIN=dev.drumandbytes.musicrouter.dev /tmp/MusicRouterDev.app/Contents/MacOS/MusicRouter
+```
 
 ## Signing
 
@@ -103,9 +116,11 @@ What needs a person, once per major macOS (beta included) and before trusting
 an adapter update:
 
 - Build a release (`scripts/build-app.sh`) and open it.
-- **Settings → Now Playing detection** says Working.
+- **Settings → General → Now Playing detection** says Working.
 - A native app and a browser tab show up as the Now Playing owner (the debug
   log shows it), and a media key passes through while something plays and starts
   the replacement when nothing does.
 - `musicrouter-media get` returns the current track.
-- The menu, Settings and dialogs render (icons, glass backgrounds, permissions).
+- The menu and every Settings tab render without a scroll bar (icons, glass backgrounds, permissions).
+- Opening the app a second time shows the window and starts no second process.
+- `MusicRouter set` / `settings` / `reset` round-trip and a running copy follows.

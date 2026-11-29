@@ -3,13 +3,10 @@ import XCTest
 
 final class ConfigTests: XCTestCase {
     override func tearDown() {
-        // restore UserDefaults (test process's own bundle id, but don't leak between tests)
-        Config.replacement = nil
-        Config.hasRequestedPermissions = false
-        Config.menuBarIconHidden = false
-        // removed, not set, so the next test sees the default-true path
-        UserDefaults.standard.removeObject(forKey: "enabled")
-        UserDefaults.standard.removeObject(forKey: "resumeLastPlayer")
+        // the tests' own preferences domain; clear it so nothing leaks between tests
+        Store.reset()
+        Store.write("hasRequestedPermissions", nil)
+        Config.overrides = [:]
         super.tearDown()
     }
 

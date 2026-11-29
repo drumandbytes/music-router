@@ -53,7 +53,7 @@ subprocess spawned on the key-press path.
 ## Choosing the target app
 
 By default Now Playing decides who gets the keys. With several players
-running you can pin one: **Media Key Target** in the menu (or Settings) picks
+running you can pin one: **Media key target** on the Media Keys tab of Settings picks
 Spotify or VLC (whichever are installed; TIDAL is launch-only). While one is
 picked, Music Router swallows play/next/previous and sends them to that app
 through AppleScript, whatever owns Now Playing, launching it first if it isn't
@@ -124,3 +124,33 @@ noTunes-style app with no Now Playing check at all has no equivalent.
   applies.
 - **Ad-hoc signed**, so the one-time Gatekeeper prompt and signing-bound
   permissions apply (see [Development](development.md#signing)).
+
+## The window, the menu and the single instance
+
+The menu has only the on/off switch, Settings…, a permission warning while one is
+missing, and Quit. The rest is in the Settings window (SwiftUI in an
+`NSHostingController`, five tabs, fixed size).
+
+The app is one copy. A second launch (`open -n`, a second login item) finds the
+first through `NSRunningApplication`, posts a distributed notification asking it
+to show its window, and exits. A plain `open` of the running app arrives at
+`applicationShouldHandleReopen`, which shows the window too. That is the way
+back when the menu bar icon is hidden. The first launch (no `welcomed`
+preference) opens the window as well.
+
+Settings live in `CFPreferences` under the explicit domain
+`dev.drumandbytes.musicrouter` (`Store`), so the window, `MusicRouter set` and
+`defaults write` agree however the binary was started. `Settings` validates on
+read and parses the command line text; `Config` is the facade the rest of the app
+uses. Precedence is command-line flag, stored value, default, and a write stores
+only its own key, never a flag's value. `set` posts a distributed notification
+that a running app answers by re-reading and re-applying; a plain
+`defaults write` posts nothing, so the menu re-reads when it opens and the window
+every 2 seconds.
+
+Permissions: the app polls while Input Monitoring or Accessibility is missing and,
+once both exist, restarts itself with `execv` on `Bundle.main.executablePath`
+(macOS applies a new grant to a fresh process only; argv[0] can be a bare name,
+which `execv` would not search PATH for). **Reset Permissions and Relaunch…** runs
+`tccutil reset` for both services and `execv`s the same way, after stopping the
+adapter child so it doesn't outlive the exec.

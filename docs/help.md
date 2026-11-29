@@ -12,11 +12,12 @@ half-grant them:
 2. System Settings → Privacy & Security → **Accessibility** (called **Device
    Control and Data Access** on macOS 27) → Music Router on.
 
-The menu and **Settings → Permissions** show each grant with a green check or a
-red cross; click a row in the menu to open its pane. After an update, or if you
-rebuilt the app yourself, a grant can look enabled but be tied to the old
-signature. Use **Reset Permissions…** (Settings): it clears both grants
-and relaunches the app so you can grant them again. By hand:
+**Settings → Permissions** shows each grant with a green check or a red cross and
+opens its pane; the menu shows **Permission needed…** while one is missing. After
+an update, or if you rebuilt the app yourself, a grant can look enabled but be
+tied to the old signature. Use **Reset Permissions and Relaunch…** there: it
+clears both grants and restarts the app so you can grant them again. Granting the
+last one restarts the app by itself. By hand:
 
 ```bash
 tccutil reset ListenEvent dev.drumandbytes.musicrouter
@@ -36,14 +37,14 @@ flash). That's a limit of macOS, not a bug.
   the key; when nothing does, Music Router starts your **Replacement app**.
 - With **Resume last player** on, "nothing is playing" first tries the app that
   played last, if it's still running and scriptable.
-- To always send the keys to one player, pick it under **Media Key Target**
+- To always send the keys to one player, pick it under **Settings → Media Keys**
   (Spotify or VLC). Browser tabs can't be targeted.
 - A paused player normally still owns Now Playing, so the key resumes it
   through macOS.
 
 ## "Now Playing detection" says Unavailable
 
-Settings → **Now Playing detection** shows `Working`, `Starting…` or
+Settings → General → **Now Playing detection** shows `Working`, `Starting…` or
 `Unavailable: <reason>`. When unavailable (a macOS update broke MediaRemote
 access, `/usr/bin/perl` is missing, or the build lacks the bundled adapter)
 Music Router keeps blocking Music and routing keys, using a coarser check: "is
@@ -52,18 +53,26 @@ such as a call, counts as playing. It retries the adapter automatically.
 
 ## The shortcut doesn't work
 
-- **Settings → Media key target → Cycle with a shortcut** must be on.
+- **Settings → Media Keys → Cycle with a shortcut** must be on.
 - Combinations need ⌘, ⌥ or ⌃. If another app already uses yours, Settings says
   so; record a different one. **Reset** restores ⌃⌥⌘M.
 - With only one player running, cycling just toggles between **Automatic** and
   that player; the on-screen message shows which.
 
+## The menu bar icon is gone
+
+Open Music Router again (Finder, Spotlight or `open -a "Music Router"`). The
+Settings window appears; tick **Show menu bar icon** on the General tab. Or run
+`MusicRouter set menuBarIconHidden false` from the app bundle's
+`Contents/MacOS`.
+
 ## Command line and scripting
 
 `musicrouter-media stream|get|toggle|play|pause|next|previous` reads and
 controls Now Playing (installed with Homebrew, otherwise in
-`MusicRouter.app/Contents/Resources`). Every setting is a `defaults` key; the
-table is in [Configuration](configuration.md#defaults-keys).
+`MusicRouter.app/Contents/Resources`). Every setting is a `defaults` key and has
+a `MusicRouter set <key> <value>` form; see
+[Configuration](configuration.md#command-line).
 
 ## Report a bug
 
