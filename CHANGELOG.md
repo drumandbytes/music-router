@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/drumandbytes/music-router/compare/v1.1.4...v1.2.0) (2026-11-29)
+
+
+### Features
+
+* tabbed settings window, slimmer menu and a command line for every setting ([#62](https://github.com/drumandbytes/music-router/issues/62)) ([e6de144](https://github.com/drumandbytes/music-router/commit/e6de144504470d13d980000a1783320a29018a6c))
+
 ## [1.1.4](https://github.com/drumandbytes/music-router/compare/v1.1.3...v1.1.4) (2026-11-24)
 
 
