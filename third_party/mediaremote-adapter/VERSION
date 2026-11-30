@@ -1,5 +1,5 @@
 upstream: https://github.com/ungive/mediaremote-adapter
-tag: v0.9.0
-commit: 2ef957c736256cee7905c9f3f1c7e279087bf195
+tag: v0.9.1
+commit: ca788dc4375c50433e64c7891a8002eda2018a3d
 license: BSD-3-Clause (see LICENSE)
 local changes: none; src/test reduced to NowPlayingTest.h (test client not built)
