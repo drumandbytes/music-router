@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/drumandbytes/music-router/compare/v1.2.0...v1.2.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **adapter:** update mediaremote-adapter to v0.9.1 ([#64](https://github.com/drumandbytes/music-router/issues/64)) ([30eb07a](https://github.com/drumandbytes/music-router/commit/30eb07a620ff404310c8fb7f7a65ce1526ddc40a))
+
 ## [1.2.0](https://github.com/drumandbytes/music-router/compare/v1.1.4...v1.2.0) (2026-11-29)
 
 
